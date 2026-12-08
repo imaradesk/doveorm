@@ -365,7 +365,9 @@ class QuerySet(SQLCompilerMixin, PrefetchMixin):
 
 
     def _clone(self) -> "QuerySet":
-        qs = QuerySet(self._model)
+        # ``type(self)`` keeps a subclass (Meta.queryset_class) through chaining.
+        # Subclasses that hold extra state must override this and copy it.
+        qs = type(self)(self._model)
         qs._filters = self._filters.copy()
         qs._q_filters = self._q_filters.copy()
         qs._order = self._order.copy()

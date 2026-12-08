@@ -12,6 +12,7 @@ def table(
     charset: str | None = None,
     version_field: str | None = None,
     migrate: bool | None = None,
+    queryset_class: type | None = None,
 ):
     """
     Class decorator — an alternative to ``class Meta`` for configuring
@@ -48,6 +49,8 @@ def table(
     * **version_field** – IntegerField used for optimistic locking.
     * **migrate** – ``False`` for a table that migrations must not create, alter or
       drop (a database view, or a table owned by another service).
+    * **queryset_class** – QuerySet subclass returned by ``where()``,
+      ``filter()``, ``exclude()`` and ``all()`` (see ``Meta.queryset_class``).
 
     If both ``@table()`` and ``class Meta`` are present on the same model,
     the ``@table()`` values take precedence.
@@ -71,6 +74,8 @@ def table(
             cls._meta_version_field = version_field
         if migrate is not None:
             cls._migrate = bool(migrate)
+        if queryset_class is not None:
+            cls._queryset_class = queryset_class
         if not cls._abstract:
             cls._validate_options()
         return cls

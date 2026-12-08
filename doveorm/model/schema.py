@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from ..fields import ForeignKey, IntegerField
+from ..query import QuerySet
 from ..utils.sql import validate_identifier
 
 
@@ -42,6 +43,12 @@ class SchemaMixin:
                     f"IntegerField, got {version!r}."
                 )
             field.editable = False
+        queryset_class = cls._queryset_class
+        if not isinstance(queryset_class, type) or not issubclass(queryset_class, QuerySet):
+            raise TypeError(
+                f"{cls.__name__}.queryset_class must be a QuerySet subclass, "
+                f"got {queryset_class!r}."
+            )
         if cls._meta_engine is not None:
             validate_identifier(cls._meta_engine, "MySQL engine")
         if cls._meta_charset is not None:

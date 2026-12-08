@@ -62,6 +62,9 @@ class Model(FinderMixin, SchemaMixin, metaclass=ModelMeta):
     _meta_version_field: str | None = None
     _abstract: bool = False
     _migrate: bool = True          # False: the table is not created or changed by migrations
+    # QuerySet subclass returned by where()/filter()/exclude()/all().
+    # Override with ``class Meta: queryset_class = MyQuerySet``.
+    _queryset_class: type = QuerySet
 
     def __init__(self, **kwargs):
         cls = type(self)
@@ -146,6 +149,16 @@ class Model(FinderMixin, SchemaMixin, metaclass=ModelMeta):
         drivers translate it to their native paramstyle."""
         return "?"
 
+    @classmethod
+    def _new_queryset(cls) -> QuerySet:
+        """A fresh QuerySet of this model's configured query class.
+
+        The class comes from ``Meta.queryset_class`` (inherited from a base
+        model when the subclass declares no ``Meta``), defaulting to
+        :class:`~doveorm.QuerySet`.
+        """
+        return cls._queryset_class(cls)
+
 
     # ──────────────────────────────────────────────
     # Query interface
@@ -154,17 +167,17 @@ class Model(FinderMixin, SchemaMixin, metaclass=ModelMeta):
     @classmethod
     def where(cls, **kwargs) -> QuerySet:
         """Return a QuerySet filtered by the given kwargs."""
-        return QuerySet(cls).where(**kwargs)
+        return cls._new_queryset().where(**kwargs)
 
     @classmethod
     def filter(cls, *q_objects, **kwargs) -> QuerySet:
         """Return a QuerySet filtered by Q objects and/or keyword lookups."""
-        return QuerySet(cls).filter(*q_objects, **kwargs)
+        return cls._new_queryset().filter(*q_objects, **kwargs)
 
     @classmethod
     def exclude(cls, **kwargs) -> QuerySet:
         """Return a QuerySet excluding rows that match the given lookups."""
-        return QuerySet(cls).exclude(**kwargs)
+        return cls._new_queryset().exclude(**kwargs)
 
     @classmethod
     def all(cls) -> QuerySet:
@@ -174,7 +187,7 @@ class Model(FinderMixin, SchemaMixin, metaclass=ModelMeta):
         that has no explicit ``order_by()``.  A QuerySet obtained from
         ``all()`` may be bulk-updated or deleted without a filter.
         """
-        qs = QuerySet(cls)
+        qs = cls._new_queryset()
         qs._allow_unfiltered = True
         return qs
 
