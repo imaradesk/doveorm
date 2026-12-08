@@ -6,6 +6,7 @@ import warnings
 from typing import TYPE_CHECKING
 
 from ..fields import AutoField, Field
+from ..query import QuerySet
 from ..utils.sql import validate_identifier
 
 if TYPE_CHECKING:
@@ -34,6 +35,20 @@ class ModelMeta(type):
         meta = namespace.get("Meta")
         _abstract = bool(getattr(meta, "abstract", False))
         _migrate = bool(getattr(meta, "migrate", True))
+
+        # Meta.queryset_class, else an explicit class attribute, else the nearest
+        # base's, else the plain QuerySet.
+        queryset_class = getattr(meta, "queryset_class", None) if meta else None
+        if queryset_class is None:
+            queryset_class = namespace.get("_queryset_class")
+        if queryset_class is None:
+            for base in bases:
+                inherited = getattr(base, "_queryset_class", None)
+                if inherited is not None:
+                    queryset_class = inherited
+                    break
+        if queryset_class is None:
+            queryset_class = QuerySet
 
         fields: dict[str, Field] = {}
 
@@ -80,6 +95,7 @@ class ModelMeta(type):
         namespace["_registry"] = mcs._registry
         namespace["_abstract"] = _abstract
         namespace["_migrate"] = _migrate
+        namespace["_queryset_class"] = queryset_class
         namespace["_finder_cache"] = {}
 
         # @table() overrides Meta if both are present (applied by the decorator)

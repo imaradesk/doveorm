@@ -68,7 +68,7 @@ pip install "doveorm[postgres]"
 In a `requirements.txt`:
 
 ```text
-doveorm[postgres]==0.8.0
+doveorm[postgres]==0.9.0
 ```
 
 Installing gives you the `doveorm` package and the [`doveorm` command](#%EF%B8%8F-the-doveorm-command).
@@ -330,8 +330,8 @@ class Post(Model):
 ```
 
 If both are present, `@table()` values win. Supported options: `table_name` / `name`,
-`indexes`, `unique_together`, `ordering`, `engine`, `charset`, `version_field`, `migrate`, and
-`abstract` (Meta only).
+`indexes`, `unique_together`, `ordering`, `engine`, `charset`, `version_field`, `migrate`,
+`queryset_class`, and `abstract` (Meta only).
 
 ### Style 3: Minimal
 
@@ -356,6 +356,59 @@ class TimeStamped(Model):
 class Article(TimeStamped):
     title = CharField(max_length=200)
 ```
+
+### Custom querysets (`Meta.queryset_class`)
+
+`Model.where()`, `filter()`, `exclude()` and `all()` return a plain `QuerySet` by default.
+Set `queryset_class` in `Meta` (or on `@table()`) to return your own subclass instead — for
+tenancy filters, audited bulk updates, or extra query helpers:
+
+```python
+from doveorm import Model, QuerySet
+
+class ScopedQuerySet(QuerySet):
+    def for_business(self, business_id):
+        return self.where(business_id=business_id)
+
+    def update(self, **values):
+        values.setdefault("updated_at", utc_now())   # bulk updates skip save()
+        return super().update(**values)
+
+class BaseModel(Model):
+    class Meta:
+        abstract = True
+        queryset_class = ScopedQuerySet
+
+class Sale(BaseModel):
+    name = CharField(max_length=100)
+
+Sale.where(active=True)                        # ScopedQuerySet
+Sale.where(active=True).order_by("name")       # still ScopedQuerySet
+```
+
+The class is inherited, so declaring it once on an abstract base covers every model built on
+it; a subclass may set its own `Meta.queryset_class` to override it. The decorator is
+equivalent: `@table(queryset_class=ScopedQuerySet)`.
+
+Chaining keeps your subclass because `_clone()` builds `type(self)`, so `.where().order_by()`
+does not fall back to `QuerySet`. If your subclass stores extra state, override `_clone()`
+and copy it:
+
+```python
+class PagedQuerySet(QuerySet):
+    def page(self, size):
+        clone = self._clone()
+        clone._page_size = size
+        return clone
+
+    def _clone(self):
+        clone = super()._clone()
+        clone._page_size = self._page_size
+        return clone
+```
+
+`queryset_class` must be a `QuerySet` subclass; anything else raises `TypeError` when the
+model class is defined.
 
 ### Models that migrations should not touch (`migrate = False`)
 
@@ -1631,6 +1684,20 @@ print(user.to_dict())                          # no password key
 ---
 
 ## 📋 Changelog
+
+### 0.9.0
+
+- **Custom QuerySet classes.** Set `queryset_class` in `Meta` (or
+  `@table(queryset_class=...)`) and `where()`, `filter()`, `exclude()` and `all()` return your
+  own `QuerySet` subclass — for tenancy filters, audited bulk updates or extra query helpers.
+  The option is inherited, so declaring it once on an abstract base model covers every model
+  built on it.
+- **Chaining keeps the subclass.** `_clone()` now builds `type(self)` instead of a plain
+  `QuerySet`, so `.where(...).order_by(...).limit(...)` stays your class. A subclass that
+  carries extra state overrides `_clone()` and copies it; the README shows how.
+- **Validation.** `queryset_class` must be a `QuerySet` subclass; anything else raises
+  `TypeError` when the model class is defined. Models without the option are unchanged and
+  still return the plain `QuerySet`.
 
 ### 0.8.0
 
